@@ -1,0 +1,24 @@
+# Simulation outputs
+obj_dir/
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+*.vvp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Build outputs
+build/
+dist/
+
+# Logs
+*.log
+
+# Editor
+.vscode/
