@@ -22,3 +22,6 @@ dist/
 
 # Editor
 .vscode/
+
+# Regression outputs
+/logs/
