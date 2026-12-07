@@ -2787,6 +2787,527 @@ module tb_axi4_lite_slave;
 
     endtask
 
+    task automatic independent_aw_w_long_delay_test;
+        begin
+            $display("\nTEST 34: Independent AW/W channels with 50-cycle delay");
+
+            // Scenario A: AW first, W delayed by 50 cycles
+            check_write(
+                'h08, 'hA1B2C3D4, 4'b1111,
+                1'b1, 50, RESP_OKAY, 0
+            );
+
+            check_read('h08, 'hA1B2C3D4, RESP_OKAY, 0);
+
+            // Scenario B: W first, AW delayed by 50 cycles
+            check_write(
+                'h0C, 'h5A6B7C8D, 4'b1111,
+                1'b0, 50, RESP_OKAY, 0
+            );
+
+            check_read('h0C, 'h5A6B7C8D, RESP_OKAY, 0);
+
+            $display("[PASS] TEST 34: Independent AW/W long-delay test");
+        end
+    endtask
+
+
+    // =====================================================
+    // TEST 35: Long-duration response backpressure
+    // =====================================================
+    task automatic long_duration_response_backpressure_test;
+
+        integer i;
+
+        logic [1:0]  held_bresp;
+        logic [31:0] held_rdata;
+        logic [1:0]  held_rresp;
+
+        logic [31:0] expected_data;
+
+        begin
+            $display("\nTEST 35: 50-cycle response backpressure");
+
+            expected_data = 32'hDEADBEEF;
+
+            // -------------------------------------------------
+            // PART 1: B-channel backpressure for 50 cycles
+            // -------------------------------------------------
+
+            $display("\n[INFO] Testing 50-cycle B-channel backpressure");
+
+            @(negedge ACLK);
+            S_AXI_BREADY = 1'b0;
+            S_AXI_RREADY = 1'b0;
+
+            send_aw(32'h00000010);
+            send_w(expected_data, 4'b1111);
+
+            wait (S_AXI_BVALID === 1'b1);
+
+            held_bresp = S_AXI_BRESP;
+
+            for (i = 0; i < 50; i = i + 1) begin
+                @(posedge ACLK);
+
+                if (S_AXI_BVALID !== 1'b1)
+                    $fatal(1, "[FAIL] BVALID dropped during 50-cycle stall");
+
+                if (S_AXI_BRESP !== held_bresp)
+                    $fatal(1, "[FAIL] BRESP changed during 50-cycle stall");
+            end
+
+            if (held_bresp !== RESP_OKAY)
+                $fatal(1, "[FAIL] Unexpected BRESP");
+
+            @(negedge ACLK);
+            S_AXI_BREADY = 1'b1;
+
+            @(posedge ACLK);
+
+            $display("[PASS] B-channel stable for 50 cycles");
+
+            test_count = test_count + 1;
+
+            // -------------------------------------------------
+            // PART 2: R-channel backpressure for 50 cycles
+            // -------------------------------------------------
+
+            $display("\n[INFO] Testing 50-cycle R-channel backpressure");
+
+            @(negedge ACLK);
+            S_AXI_ARADDR  = 32'h00000010;
+            S_AXI_ARVALID = 1'b1;
+            S_AXI_RREADY  = 1'b0;
+
+            do begin
+                @(posedge ACLK);
+            end while (S_AXI_ARREADY !== 1'b1);
+
+            @(negedge ACLK);
+            S_AXI_ARVALID = 1'b0;
+
+            wait (S_AXI_RVALID === 1'b1);
+
+            held_rdata = S_AXI_RDATA;
+            held_rresp = S_AXI_RRESP;
+
+            for (i = 0; i < 50; i = i + 1) begin
+                @(posedge ACLK);
+
+                if (S_AXI_RVALID !== 1'b1)
+                    $fatal(1, "[FAIL] RVALID dropped during 50-cycle stall");
+
+                if (S_AXI_RDATA !== held_rdata)
+                    $fatal(1, "[FAIL] RDATA changed during 50-cycle stall");
+
+                if (S_AXI_RRESP !== held_rresp)
+                    $fatal(1, "[FAIL] RRESP changed during 50-cycle stall");
+            end
+
+            if (held_rresp !== RESP_OKAY)
+                $fatal(1, "[FAIL] Unexpected RRESP");
+
+            @(negedge ACLK);
+            S_AXI_RREADY = 1'b1;
+
+            @(posedge ACLK);
+
+            if (held_rdata !== expected_data)
+                $fatal(1,
+                    "[FAIL] Read data mismatch: expected=%h actual=%h",
+                    expected_data, held_rdata
+                );
+
+            $display("[PASS] R-channel stable for 50 cycles");
+            $display("[PASS] Read data verified: %h", held_rdata);
+
+            test_count = test_count + 2;
+
+            $display("[PASS] TEST 35: Long-duration response backpressure");
+
+        end
+    endtask
+
+
+    // =====================================================
+    // TEST 36: Read address channel backpressure
+    // =====================================================
+    task automatic read_address_backpressure_test;
+
+        integer i;
+
+        logic [31:0] first_rdata;
+        logic [31:0] second_rdata;
+
+        logic [1:0] first_rresp;
+        logic [1:0] second_rresp;
+
+        begin
+            $display("\nTEST 36: Read address channel backpressure");
+
+            // -------------------------------------------------
+            // Step 1: Initialize two registers
+            // -------------------------------------------------
+
+            check_write(
+                32'h00000014,
+                32'h11223344,
+                4'b1111,
+                1'b1, 0, RESP_OKAY, 0
+            );
+
+            check_write(
+                32'h00000018,
+                32'hAABBCCDD,
+                4'b1111,
+                1'b1, 0, RESP_OKAY, 0
+            );
+
+            // -------------------------------------------------
+            // Step 2: Issue first read request
+            // -------------------------------------------------
+
+            $display("\n[INFO] Issuing first read request");
+
+            @(negedge ACLK);
+            S_AXI_RREADY  = 1'b0;
+            S_AXI_ARADDR  = 32'h00000014;
+            S_AXI_ARVALID = 1'b1;
+
+            do begin
+                @(posedge ACLK);
+            end while (S_AXI_ARREADY !== 1'b1);
+
+            @(negedge ACLK);
+            S_AXI_ARVALID = 1'b0;
+
+            wait (S_AXI_RVALID === 1'b1);
+
+            first_rdata = S_AXI_RDATA;
+            first_rresp = S_AXI_RRESP;
+
+            if (first_rdata !== 32'h11223344)
+                $fatal(1, "[FAIL] First read data mismatch");
+
+            // -------------------------------------------------
+            // Step 3: Present second address while R is pending
+            // -------------------------------------------------
+
+            $display("\n[INFO] Presenting second address while first response is pending");
+
+            @(negedge ACLK);
+            S_AXI_ARADDR  = 32'h00000018;
+            S_AXI_ARVALID = 1'b1;
+
+            for (i = 0; i < 10; i = i + 1) begin
+                @(posedge ACLK);
+
+                if (S_AXI_ARREADY !== 1'b0)
+                    $fatal(1, "[FAIL] ARREADY asserted while RVALID pending");
+
+                if (S_AXI_ARVALID !== 1'b1)
+                    $fatal(1, "[FAIL] ARVALID dropped during backpressure");
+
+                if (S_AXI_ARADDR !== 32'h00000018)
+                    $fatal(1, "[FAIL] ARADDR changed during backpressure");
+
+                if (S_AXI_RVALID !== 1'b1)
+                    $fatal(1, "[FAIL] First RVALID dropped unexpectedly");
+
+                if (S_AXI_RDATA !== first_rdata)
+                    $fatal(1, "[FAIL] First RDATA changed");
+
+                if (S_AXI_RRESP !== first_rresp)
+                    $fatal(1, "[FAIL] First RRESP changed");
+            end
+
+            $display("[PASS] Second AR request held stable for 10 cycles");
+
+            // -------------------------------------------------
+            // Step 4: Accept first response
+            // -------------------------------------------------
+
+            @(negedge ACLK);
+            S_AXI_RREADY = 1'b1;
+
+            // Allow the response handshake and RTL update to complete.
+            @(negedge ACLK);
+
+            if (S_AXI_RVALID !== 1'b0)
+                $fatal(1, "[FAIL] First read response did not complete");
+
+            $display("[PASS] First read response completed");
+
+            // -------------------------------------------------
+            // Step 5: Accept second address
+            // -------------------------------------------------
+
+            do begin
+                @(posedge ACLK);
+            end while (S_AXI_ARREADY !== 1'b1);
+
+            @(negedge ACLK);
+            S_AXI_ARVALID = 1'b0;
+
+            wait (S_AXI_RVALID === 1'b1);
+
+            second_rdata = S_AXI_RDATA;
+            second_rresp = S_AXI_RRESP;
+
+            if (second_rdata !== 32'hAABBCCDD)
+                $fatal(1,
+                    "[FAIL] Second read data mismatch: expected=AABBCCDD actual=%h",
+                    second_rdata
+                );
+
+            if (second_rresp !== RESP_OKAY)
+                $fatal(1, "[FAIL] Unexpected second RRESP");
+
+            if (first_rresp !== RESP_OKAY)
+                $fatal(1, "[FAIL] Unexpected first RRESP");
+
+            // Accept second response.
+            @(posedge ACLK);
+
+            // Restore default read control.
+            @(negedge ACLK);
+            S_AXI_RREADY = 1'b1;
+
+            $display("[PASS] First read response completed");
+            $display("[PASS] Second read address accepted");
+            $display("[PASS] Second read data verified: %h", second_rdata);
+
+            test_count = test_count + 2;
+
+            $display("[PASS] TEST 36: Read address backpressure");
+
+        end
+    endtask
+
+    task automatic reset_during_stalled_ar_test;
+
+        integer i;
+
+        logic [31:0] recovered_data;
+        logic [1:0]  recovered_resp;
+
+        begin
+
+            $display("\nTEST 37: Reset during stalled AR request");
+
+            // --------------------------------------------------
+            // Step 1: Initialize register before reset
+            // --------------------------------------------------
+
+            check_write(
+                32'h1C,
+                32'hCAFEBABE,
+                4'b1111,
+                1'b1,
+                0,
+                RESP_OKAY,
+                0
+            );
+
+            // --------------------------------------------------
+            // Step 2: Issue first read request
+            // Keep RREADY low so response remains pending
+            // --------------------------------------------------
+
+            @(negedge ACLK);
+
+            S_AXI_ARADDR  = 32'h1C;
+            S_AXI_ARVALID = 1'b1;
+            S_AXI_RREADY  = 1'b0;
+
+            @(posedge ACLK);
+            @(negedge ACLK);
+
+            S_AXI_ARVALID = 1'b0;
+
+            // Wait for first read response
+            wait (S_AXI_RVALID == 1'b1);
+
+            // --------------------------------------------------
+            // Step 3: Present second AR request while
+            // first read response is pending
+            // --------------------------------------------------
+
+            @(negedge ACLK);
+
+            S_AXI_ARADDR  = 32'h20;
+            S_AXI_ARVALID = 1'b1;
+
+            // --------------------------------------------------
+            // Step 4: Verify second AR request is stalled
+            // --------------------------------------------------
+
+            for (i = 0; i < 5; i = i + 1) begin
+
+                @(posedge ACLK);
+                #1;
+
+                if (S_AXI_ARREADY !== 1'b0) begin
+                    $fatal(
+                        1,
+                        "[FAIL] ARREADY should remain LOW during pending R response"
+                    );
+                end
+
+                if ((S_AXI_ARVALID !== 1'b1) ||
+                    (S_AXI_ARADDR !== 32'h20)) begin
+
+                    $fatal(
+                        1,
+                        "[FAIL] AR request changed while stalled"
+                    );
+                end
+
+                if (S_AXI_RVALID !== 1'b1) begin
+                    $fatal(
+                        1,
+                        "[FAIL] First read response was not held pending"
+                    );
+                end
+
+            end
+
+            $display("[PASS] Second AR request stalled correctly");
+
+            // --------------------------------------------------
+            // Step 5: Assert reset while second AR is stalled
+            // --------------------------------------------------
+
+            @(negedge ACLK);
+
+            ARESETn = 1'b0;
+
+            // Cancel the stalled request
+            S_AXI_ARVALID = 1'b0;
+            S_AXI_ARADDR  = '0;
+
+            // Keep read response unaccepted
+            S_AXI_RREADY = 1'b0;
+
+            repeat (3) begin
+                @(posedge ACLK);
+            end
+
+            @(negedge ACLK);
+
+            // --------------------------------------------------
+            // Step 6: Verify pending response cleared by reset
+            // --------------------------------------------------
+
+            if (S_AXI_RVALID !== 1'b0) begin
+                $fatal(
+                    1,
+                    "[FAIL] RVALID was not cleared by reset"
+                );
+            end
+
+            $display("[PASS] Pending read response cleared by reset");
+
+            // --------------------------------------------------
+            // Step 7: Release reset
+            // --------------------------------------------------
+
+            ARESETn = 1'b1;
+
+            repeat (2) begin
+                @(posedge ACLK);
+            end
+
+            @(negedge ACLK);
+
+            if (S_AXI_RVALID !== 1'b0) begin
+                $fatal(
+                    1,
+                    "[FAIL] Unexpected RVALID after reset release"
+                );
+            end
+
+            $display("[PASS] Read interface recovered after reset");
+
+            // --------------------------------------------------
+            // Step 8: Reinitialize register after reset
+            // Reset clears the register bank.
+            // --------------------------------------------------
+
+            check_write(
+                32'h1C,
+                32'hCAFEBABE,
+                4'b1111,
+                1'b1,
+                0,
+                RESP_OKAY,
+                0
+            );
+
+            // --------------------------------------------------
+            // Step 9: Perform fresh read after reset recovery
+            // --------------------------------------------------
+
+            S_AXI_RREADY = 1'b1;
+
+            read_transaction(
+                32'h1C,
+                0,
+                recovered_data,
+                recovered_resp
+            );
+
+            // --------------------------------------------------
+            // Step 10: Verify recovered read data
+            // --------------------------------------------------
+
+            if (recovered_data == 32'hCAFEBABE) begin
+
+                $display(
+                    "[PASS] Recovery read data verified: %08h",
+                    recovered_data
+                );
+
+            end
+            else begin
+
+                $fatal(
+                    1,
+                    "[FAIL] Recovery read data mismatch: expected=CAFEBABE actual=%08h",
+                    recovered_data
+                );
+
+            end
+
+            // --------------------------------------------------
+            // Step 11: Verify read response
+            // --------------------------------------------------
+
+            if (recovered_resp == RESP_OKAY) begin
+
+                $display("[PASS] Recovery read response verified");
+
+            end
+            else begin
+
+                $fatal(
+                    1,
+                    "[FAIL] Recovery read response mismatch: %b",
+                    recovered_resp
+                );
+
+            end
+
+            test_count = test_count + 2;
+
+            $display("[PASS] TEST 37: Reset during stalled AR request");
+
+        end
+
+    endtask
+
+
     // ---------------------------------------------------------
     // Initialize testbench signals
     // ---------------------------------------------------------
@@ -3125,6 +3646,10 @@ module tb_axi4_lite_slave;
         randomized_byte_strobe_stress_test();
         randomized_reset_stress_test();
         reset_during_pending_transactions_test();
+        independent_aw_w_long_delay_test();
+        long_duration_response_backpressure_test();
+        read_address_backpressure_test();
+        reset_during_stalled_ar_test();
 
         // =====================================================
         // TEST SUMMARY
