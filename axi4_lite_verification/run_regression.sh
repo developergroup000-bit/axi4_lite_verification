@@ -35,9 +35,9 @@ echo "=========================================="
 echo " COMPILING CLASS-BASED TESTBENCH"
 echo "=========================================="
 
-if verilator --binary --timing -Wall -I. \
+if verilator --binary --timing -Wall \
     --top-module tb_axi_driver \
-    tb_systemverilog/tests/tb_axi_driver.sv \
+    -f filelists/class_tb.f \
     > "$run_dir/compile.log" 2>&1; then
 
     cat "$run_dir/compile.log"
@@ -163,10 +163,10 @@ protocol_fail_count=0
 protocol_run_count=0
 protocol_compile_status=0
 
-if iverilog -g2012 -I. \
+if iverilog -g2012 \
     -s tb_protocol_checker \
     -o "$run_dir/tb_protocol_checker.vvp" \
-    tb_systemverilog/tests/tb_protocol_checker.sv \
+    -f filelists/protocol_checker.f \
     > "$run_dir/protocol_compile.log" 2>&1; then
 
     cat "$run_dir/protocol_compile.log"
@@ -346,11 +346,10 @@ sva_compile_status=0
 
 mkdir -p "$run_dir/sva_obj"
 
-if verilator --binary --timing --assert -Wall -Wno-BLKSEQ -I. \
+if verilator --binary --timing --assert -Wall -Wno-BLKSEQ \
     --Mdir "$run_dir/sva_obj" \
     --top-module tb_axi_protocol_sva \
-    assertions/axi_protocol_sva.sv \
-    assertions/tb_axi_protocol_sva.sv \
+    -f filelists/sva.f \
     > "$run_dir/sva_compile.log" 2>&1; then
 
     cat "$run_dir/sva_compile.log"
@@ -493,7 +492,79 @@ fi
 } >> "$run_dir/summary.txt"
 
 # ==========================================
-# PART 8: FINAL RESULT
+# PART 9: ORIGINAL RTL TESTBENCH
+# ==========================================
+
+echo ""
+echo "=========================================="
+echo "       ORIGINAL RTL TESTBENCH"
+echo "=========================================="
+
+rtl_tb_status=1
+rtl_tb_compile_status=0
+
+if iverilog -g2012 \
+    -s tb_axi4_lite_slave \
+    -o "$run_dir/axi4_lite_tb.vvp" \
+    -f filelists/rtl_tb.f \
+    > "$run_dir/rtl_tb_compile.log" 2>&1; then
+
+    cat "$run_dir/rtl_tb_compile.log"
+    echo "[PASS] Original RTL testbench compilation successful"
+
+else
+
+    cat "$run_dir/rtl_tb_compile.log"
+    echo "[FAIL] Original RTL testbench compilation failed"
+    rtl_tb_compile_status=1
+
+fi
+
+if [ "$rtl_tb_compile_status" -eq 0 ]; then
+
+    rtl_tb_log="$run_dir/original_rtl_tb.log"
+
+    if vvp "$run_dir/axi4_lite_tb.vvp" > "$rtl_tb_log" 2>&1; then
+
+        cat "$rtl_tb_log"
+
+        if grep -Fq "ALL TESTS PASSED" "$rtl_tb_log" &&
+           grep -Eq 'Total checks:[[:space:]]+1065' "$rtl_tb_log"; then
+
+            echo "[PASS] Original RTL testbench: 1065 checks"
+            rtl_tb_status=0
+
+        else
+
+            echo "[FAIL] RTL testbench PASS message or expected check count missing"
+
+        fi
+
+    else
+
+        cat "$rtl_tb_log"
+        echo "[FAIL] Original RTL testbench simulation failed"
+
+    fi
+
+fi
+
+{
+    echo ""
+    echo "ORIGINAL RTL TESTBENCH"
+    echo "Expected Checks : 1065"
+
+    if [ "$rtl_tb_status" -eq 0 ]; then
+        echo "RTL Testbench Result: PASS"
+    else
+        echo "RTL Testbench Result: FAIL"
+    fi
+} >> "$run_dir/summary.txt"
+
+# ==========================================
+# PART 10: FINAL RESULT
+# ==========================================
+
 # ==========================================
 
 echo ""
@@ -504,9 +575,10 @@ echo "=========================================="
 if [ "$fail_count" -eq 0 ] &&
    [ "$coverage_status" -eq 0 ] &&
    [ "$protocol_status" -eq 0 ] &&
-   [ "$sva_status" -eq 0 ]; then
+   [ "$sva_status" -eq 0 ] &&
+   [ "$rtl_tb_status" -eq 0 ]; then
 
-    echo "[PASS] REGRESSION, COVERAGE, PROTOCOL CHECKER AND SVA COMPLETE"
+    echo "[PASS] ALL VERIFICATION STAGES COMPLETE"
     echo "Final Result: PASS" >> "$run_dir/summary.txt"
 
 else
@@ -526,7 +598,8 @@ echo "[INFO] Full log: $run_dir/regression.log"
 if [ "$fail_count" -eq 0 ] &&
    [ "$coverage_status" -eq 0 ] &&
    [ "$protocol_status" -eq 0 ] &&
-   [ "$sva_status" -eq 0 ]; then
+   [ "$sva_status" -eq 0 ] &&
+   [ "$rtl_tb_status" -eq 0 ]; then
     exit 0
 else
     exit 1

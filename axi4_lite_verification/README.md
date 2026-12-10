@@ -1,37 +1,41 @@
-# AXI4-Lite IP Verification Project
+# AXI4-Lite Slave Verification Project
 
-## Project Overview
+A 32-bit AXI4-Lite slave with a 16-register memory-mapped register bank,
+implemented in synthesizable SystemVerilog and verified using directed,
+randomized, stress, scoreboard, functional coverage, procedural protocol
+checks and SystemVerilog Assertions.
 
-Design and verification of an AXI4-Lite slave
-with a memory-mapped register bank.
+## Latest Verification Status
 
-## Objectives
+- Class-based regression: 19/19 tests passed
+- Completed transactions: 420
+- Functional coverage: 70/70 implemented bins (100%)
+- Procedural protocol checker: 25/25 tests passed
+- SVA tests: 6/6 passed
+- Original RTL testbench: 1,065 checks passed
+- RTL lint: passed
+- Integrated regression: PASS
 
-- Understand AXI4-Lite protocol
-- Develop synthesizable SystemVerilog RTL
-- Build reusable verification components
-- Implement drivers and monitors
-- Develop reference models and scoreboards
-- Implement SystemVerilog Assertions
-- Perform constrained-random verification
-- Implement functional coverage
-- Automate simulation and regression
-- Debug using waveform analysis
+## Quick Start
 
-## Tools
+```bash
+make help
+make build
+make regression
+```
 
-- Ubuntu 22.04 / WSL2
-- SystemVerilog
-- Verilator
-- Icarus Verilog
-- Cocotb
-- Python
-- GTKWave
-- Git
-- Makefiles
-- Bash
+Run `make lint` for RTL lint. Use `make test-register-bank` to run the
+standalone register-bank testbench.
 
-## Project Status
+Regression logs and reports are generated under `logs/`.
 
-Phase 0: Environment setup
-Phase 1: AXI4-Lite protocol study
+## Documentation
+
+See **[PROJECT_GUIDE.md](PROJECT_GUIDE.md)** for the project architecture,
+source tree, verification environment, build and test commands, regression
+results, coverage details and limitations.
+
+Reference documents:
+- `docs/specification/axi4_lite_spec.md`
+- `docs/architecture/rtl_architecture.md`
+- `docs/verification_plan/verification_plan.md`

@@ -731,17 +731,40 @@ module tb_axi4_lite_slave;
             if (S_AXI_BVALID !== 1'b1)
                 $fatal(1, "BVALID was not generated");
 
-            // Assert reset while BVALID is pending.
+                        // Assert reset while BVALID is pending.
             @(negedge ACLK);
             ARESETn = 1'b0;
+
+            // Verify asynchronous reset before the next rising edge.
+            #1;
+
+            if (S_AXI_BVALID !== 1'b0)
+                $fatal(1, "[FAIL] BVALID was not asynchronously cleared");
+
+            if (S_AXI_BRESP !== RESP_OKAY)
+                $fatal(1, "[FAIL] BRESP was not asynchronously reset");
+
+            if (dut.u_write_ctrl.aw_captured !== 1'b0)
+                $fatal(1, "[FAIL] AW capture state was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.w_captured !== 1'b0)
+                $fatal(1, "[FAIL] W capture state was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.awaddr_reg !== 32'h00000000)
+                $fatal(1, "[FAIL] AW address register was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.wdata_reg !== 32'h00000000)
+                $fatal(1, "[FAIL] W data register was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.wstrb_reg !== 4'b0000)
+                $fatal(1, "[FAIL] W strobe register was not asynchronously cleared");
+
+            $display("[PASS] Write response and captured state reset asynchronously");
 
             repeat (2) @(negedge ACLK);
 
             if (S_AXI_BVALID !== 1'b0)
                 $fatal(1, "BVALID not cleared by reset");
-
-            if (S_AXI_BRESP !== RESP_OKAY)
-                $display("[INFO] BRESP after reset = %b", S_AXI_BRESP);
 
             test_count = test_count + 1;
 
@@ -2630,9 +2653,32 @@ module tb_axi4_lite_slave;
                 @(posedge ACLK);
             end while (S_AXI_AWREADY !== 1'b1);
 
-            @(negedge ACLK);
+                        @(negedge ACLK);
             S_AXI_AWVALID = 1'b0;
+
+            // Confirm AW was captured before reset.
+            if (dut.u_write_ctrl.aw_captured !== 1'b1)
+                $fatal(1, "[FAIL] AW was not captured before reset");
+
+            if (dut.u_write_ctrl.awaddr_reg !== 32'h00000004)
+                $fatal(1, "[FAIL] Captured AW address is incorrect");
+
+            // Assert reset.
             ARESETn = 1'b0;
+
+            // Check asynchronous clearing before the next rising edge.
+            #1;
+
+            if (dut.u_write_ctrl.aw_captured !== 1'b0)
+                $fatal(1, "[FAIL] AW capture state was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.awaddr_reg !== 32'h00000000)
+                $fatal(1, "[FAIL] AW address register was not asynchronously cleared");
+
+            if (S_AXI_BVALID !== 1'b0)
+                $fatal(1, "[FAIL] BVALID asserted after AW-only reset");
+
+            $display("[PASS] AW-only captured transaction reset asynchronously");
 
             repeat (3) @(posedge ACLK);
 
@@ -2641,13 +2687,73 @@ module tb_axi4_lite_slave;
 
             repeat (2) @(posedge ACLK);
 
-            if (S_AXI_BVALID !== 1'b0) begin
+                        if (S_AXI_BVALID !== 1'b0) begin
                 $display("[FAIL] BVALID remained asserted after reset");
                 $fatal(1);
             end
-            
+
             // -------------------------------------------------
-            // Scenario 2: Pending write response
+            // Scenario 2: W accepted, AW not accepted
+            // -------------------------------------------------
+
+            $display("\n[INFO] Reset with pending W transaction");
+
+            @(negedge ACLK);
+            S_AXI_AWVALID = 1'b0;
+            S_AXI_WDATA   = 32'hDEADBEEF;
+            S_AXI_WSTRB   = 4'b1010;
+            S_AXI_WVALID  = 1'b1;
+
+            // Wait until the W channel handshake occurs.
+            do begin
+                @(posedge ACLK);
+            end while (S_AXI_WREADY !== 1'b1);
+
+            @(negedge ACLK);
+            S_AXI_WVALID = 1'b0;
+
+            // Confirm W was captured before reset.
+            if (dut.u_write_ctrl.w_captured !== 1'b1)
+                $fatal(1, "[FAIL] W was not captured before reset");
+
+            if (dut.u_write_ctrl.wdata_reg !== 32'hDEADBEEF)
+                $fatal(1, "[FAIL] Captured WDATA is incorrect");
+
+            if (dut.u_write_ctrl.wstrb_reg !== 4'b1010)
+                $fatal(1, "[FAIL] Captured WSTRB is incorrect");
+
+            if (dut.u_write_ctrl.aw_captured !== 1'b0)
+                $fatal(1, "[FAIL] AW was unexpectedly captured");
+
+            // Assert reset.
+            ARESETn = 1'b0;
+
+            // Check asynchronous clearing before the next rising edge.
+            #1;
+
+            if (dut.u_write_ctrl.w_captured !== 1'b0)
+                $fatal(1, "[FAIL] W capture state was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.wdata_reg !== 32'h00000000)
+                $fatal(1, "[FAIL] WDATA register was not asynchronously cleared");
+
+            if (dut.u_write_ctrl.wstrb_reg !== 4'b0000)
+                $fatal(1, "[FAIL] WSTRB register was not asynchronously cleared");
+
+            if (S_AXI_BVALID !== 1'b0)
+                $fatal(1, "[FAIL] BVALID asserted after W-only reset");
+
+            $display("[PASS] W-only captured transaction reset asynchronously");
+
+            repeat (3) @(posedge ACLK);
+
+            @(negedge ACLK);
+            ARESETn = 1'b1;
+
+            repeat (2) @(posedge ACLK);
+
+            // -------------------------------------------------
+            // Scenario 3: Pending write response
             // -------------------------------------------------
 
             $display("\n[INFO] Reset with pending B response");
@@ -3189,6 +3295,37 @@ module tb_axi4_lite_slave;
 
             // Keep read response unaccepted
             S_AXI_RREADY = 1'b0;
+
+                        // --------------------------------------------------
+            // Step 5A: Verify asynchronous reset before clock edge
+            // --------------------------------------------------
+
+            #1;
+
+            if (S_AXI_RVALID !== 1'b0) begin
+                $fatal(1,
+                    "[FAIL] RVALID was not asynchronously cleared");
+            end
+
+            if (S_AXI_RDATA !== 32'h00000000) begin
+                $fatal(1,
+                    "[FAIL] RDATA was not asynchronously cleared");
+            end
+
+            if (S_AXI_RRESP !== RESP_OKAY) begin
+                $fatal(1,
+                    "[FAIL] RRESP was not asynchronously reset");
+            end
+
+            for (i = 0; i < NUM_REGS; i = i + 1) begin
+                if (dut.u_register_bank.registers[i] !== 32'h00000000) begin
+                    $fatal(1,
+                        "[FAIL] Register %0d was not asynchronously reset",
+                        i);
+                end
+            end
+
+            $display("[PASS] Read interface and register bank reset asynchronously");
 
             repeat (3) begin
                 @(posedge ACLK);

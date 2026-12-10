@@ -64,8 +64,8 @@ Latest reported result:
 - 37 tests executed.
 - 1065 passing checks.
 - No reported failing checks.
-
-The original RTL testbench is currently run separately from the main class-based regression script.
+- Integrated into `run_regression.sh` as the original RTL testbench stage.
+- The regression checks the simulator exit status, the `ALL TESTS PASSED` banner, and the expected check count.
 
 ## 5. Class-Based Verification Environment
 
@@ -129,7 +129,12 @@ Latest reported protocol checker result:
 - 5 positive tests that exercise legal backpressure.
 - 25/25 tests passed using Icarus Verilog.
 
-Note: These are procedural checks, not SystemVerilog Assertions (SVA). Dedicated SVA properties remain outstanding.
+Note: These are procedural checks, not SystemVerilog Assertions (SVA). A separate SVA checker is implemented in `assertions/axi_protocol_sva.sv`, with its testbench in `assertions/tb_axi_protocol_sva.sv`.
+
+The SVA regression includes:
+- One positive test for legal backpressure on all five channels.
+- Five negative tests that deliberately violate AW, W, B, AR and R channel stability.
+- Latest result: 6/6 tests passed.
 
 ## 7. Functional Coverage
 
@@ -155,13 +160,13 @@ This result applies only to the implemented coverage model. It does not prove th
 
 | ID | Item | Status |
 |---|---|---|
-| GAP-01 | Add dedicated SVA properties for AXI channel stability and protocol requirements | Outstanding |
-| GAP-02 | Integrate the original RTL testbench into the main regression script | Outstanding |
-| GAP-03 | Run one final combined regression after integration | Outstanding |
-| GAP-04 | Update README with the implemented design and verification status | Outstanding |
-| GAP-05 | Review asynchronous reset checks, including immediate response clearing at reset assertion | Review required |
+| GAP-01 | Add dedicated SVA properties for AXI channel stability | Completed; 6/6 SVA tests passed |
+| GAP-02 | Integrate the original RTL testbench into the main regression script | Completed; 1065 checks pass |
+| GAP-03 | Run one final combined regression after integration | Completed; all verification stages passed |
+| GAP-04 | Update README with the implemented design and verification status | Completed; README updated |
+| GAP-05 | Review asynchronous reset checks, including immediate response clearing at reset assertion | Completed; AW-only, W-only, pending B/R, and register-bank reset checks passed |
 | GAP-06 | Explain and retain the zero-transaction behavior of CONCURRENT_RESET in regression documentation | Documented |
-| GAP-07 | Perform a separate RTL design quality review | Planned; separate phase |
+| GAP-07 | Separate RTL design quality review | Not part of the current verification closure criteria |
 
 ## 9. Regression Closure Criteria
 
@@ -174,17 +179,22 @@ Verification closure requires:
 6. The main regression script runs all required verification suites.
 7. Final logs and coverage reports are generated and reviewed.
 8. Known limitations are documented.
+9. README and verification documentation reflect the implemented verification environment and latest regression results.
+10. Asynchronous reset behavior, including immediate response clearing at reset assertion, is reviewed.
 
 ## 10. Current Assessment
 
 The project has substantial directed, randomized, stress, backpressure, reset, scoreboard and procedural protocol-checking evidence.
 
-The reported results are:
+The latest combined regression (`logs/regression_20261210_212215`) reports:
 - Original RTL testbench: 1065 passing checks.
 - Class-based regression: 19/19 tests passed.
-- Functional coverage: 70/70 implemented bins hit.
-- Protocol checker: 25/25 tests passed.
+- Completed transactions: 420.
+- Functional coverage: 70/70 implemented bins hit (100%).
+- Procedural protocol checker: 25/25 tests passed.
+- SVA checker: 6/6 tests passed.
+- Final combined regression result: PASS.
 
-Verification is **not yet formally closed**. SVA, regression integration, final combined execution and documentation updates remain outstanding.
+The latest combined regression passes all five verification stages. The README update and asynchronous reset review are complete. Verification evidence is available for review; formal sign-off remains a separate project decision.
 
-RTL design quality review is a separate planned activity and is not included in this verification status.
+A separate RTL design quality review is not included in this verification assessment or its closure criteria.
